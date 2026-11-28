@@ -59,7 +59,7 @@ test('live Kimi Desktop read-only audit leaves _common untouched and leaks no se
 
 test('all Windows .bat entry scripts use pure GBK + CRLF with no UTF-8 BOM', () => {
   const bats = fs.readdirSync(PROJECT_ROOT).filter((n) => n.toLowerCase().endsWith('.bat'));
-  assert.ok(bats.length >= 4, 'expected at least 4 .bat scripts in project root');
+  assert.equal(bats.length, 3, `expected exactly 3 essential .bat scripts in project root, got: ${bats.join(', ')}`);
 
   for (const fn of bats) {
     const full = path.join(PROJECT_ROOT, fn);
