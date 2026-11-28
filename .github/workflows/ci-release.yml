@@ -1,0 +1,225 @@
+name: Cross-Platform Verify & Release (macOS + Windows)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      create_tag_release:
+        description: 'Run packaging & verification only (or push a v* tag to publish Release)'
+        required: false
+        default: 'verify'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Inspect host environment
+        shell: bash
+        run: |
+          uname -a
+          node -v
+          which python3 || which python || true
+          which zip || true
+
+      - name: Run full unit test suite (including fallback without Python if absent)
+        run: npm test
+
+      - name: Verify TOML parser pure-JS fallback (without Python)
+        shell: bash
+        run: |
+          PYTHON=/nonexistent node --input-type=module - <<'EOF'
+          import { parseAndValidateToml } from './src/kimi_code_config.mjs';
+          const p = parseAndValidateToml('[providers."managed:kimi-code"]\ntype = "kimi"\n[[hooks]]\nevent = "UserPromptSubmit"\ncommand = "node hook.mjs"\ntimeout = 10\n');
+          if (p.providers?.['managed:kimi-code']?.type !== 'kimi' || p.hooks?.[0]?.timeout !== 10) {
+            process.exit(1);
+          }
+          console.log('TOML_FALLBACK_OK');
+          EOF
+
+      - name: Build clean release & verify package cleanliness
+        run: node src/make_release.mjs --verify
+
+      - name: E2E macOS .command launchers with custom .app bundle & relative paths
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SANDBOX="$RUNNER_TEMP/kimi-mac-e2e"
+          FAKE_HOME="$SANDBOX/FakeHome"
+          FAKE_KIMI="$FAKE_HOME/.kimi-code"
+          FAKE_STATE="$SANDBOX/FakeState"
+          CUSTOM_APP="$SANDBOX/Custom Volume/Portable Apps/Kimi Code.app"
+
+          mkdir -p "$FAKE_KIMI" "$FAKE_STATE" "$CUSTOM_APP/Contents/MacOS" "$CUSTOM_APP/Contents/Resources"
+          printf '#!/bin/sh\nexit 0\n' > "$CUSTOM_APP/Contents/MacOS/Kimi Code"
+          chmod +x "$CUSTOM_APP/Contents/MacOS/Kimi Code"
+          printf 'ASAR-STUB' > "$CUSTOM_APP/Contents/Resources/app.asar"
+
+          export HOME="$FAKE_HOME"
+          export KIMI_CODE_HOME="$FAKE_KIMI"
+          export KIMI_CODE_KIT_STATE_DIR="$FAKE_STATE"
+
+          cd "$RUNNER_TEMP"
+          DRAG_ESCAPED="${CUSTOM_APP// /\\ }"
+
+          echo "=== [macOS 1/4] One-Click Deploy via escaped drag-and-drop path from outside repo ==="
+          printf '%s\n\n\n' "$DRAG_ESCAPED" | bash "$GITHUB_WORKSPACE/【一键部署】启用完整执行配置.command"
+
+          test -f "$FAKE_KIMI/SYSTEM.md"
+          test -f "$FAKE_KIMI/agents/exec-engine.md"
+          grep -q "kimicode armor-hook" "$FAKE_KIMI/config.toml"
+
+          echo "=== [macOS 2/4] Verify cached custom path persists in Application Support state dir ==="
+          DETECT_JSON="$(node "$GITHUB_WORKSPACE/src/armor_lab.mjs" detect --strict)"
+          echo "$DETECT_JSON"
+          DETECT_JSON="$DETECT_JSON" node --input-type=commonjs - <<'EOF'
+          const d = JSON.parse(process.env.DETECT_JSON);
+          if (!d.found || d.source !== 'cache' || !d.installDir.endsWith('Kimi Code.app')) {
+            process.exit(1);
+          }
+          EOF
+
+          echo "=== [macOS 3/4] One-Click Check (.command) with --rescan drag path & unit tests ==="
+          printf '%s\n\n\n' "$DRAG_ESCAPED" | bash "$GITHUB_WORKSPACE/【检测部署】校验安装与生效状态.command"
+
+          echo "=== [macOS 4/4] One-Click Restore (.command) and confirm repo untouched ==="
+          printf '\n\n\n' | bash "$GITHUB_WORKSPACE/【一键恢复】恢复官方默认配置.command"
+
+          test ! -e "$FAKE_KIMI/SYSTEM.md"
+          test ! -e "$FAKE_KIMI/agents/exec-engine.md"
+          if grep -q "kimicode armor-hook" "$FAKE_KIMI/config.toml" 2>/dev/null; then
+            echo "Managed hook block was not removed!"
+            exit 1
+          fi
+          DIRTY="$(git -C "$GITHUB_WORKSPACE" status --short)"
+          echo "Repo status after restore: '$DIRTY'"
+          test -z "$DIRTY"
+
+      - name: E2E Windows .bat launchers with custom drive/dir & relative paths
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { spawnSync, execFileSync } = require('node:child_process');
+
+            const repo = process.env.GITHUB_WORKSPACE;
+            const sandbox = path.join(process.env.RUNNER_TEMP, 'kimi-win-e2e');
+            const fakeHome = path.join(sandbox, 'FakeHome');
+            const fakeKimi = path.join(fakeHome, '.kimi-code');
+            const fakeLocal = path.join(sandbox, 'FakeLocalAppData');
+            const fakeState = path.join(sandbox, 'FakeState');
+            const customDir = path.join(sandbox, 'CustomDrive', 'PortableApps', 'My Kimi Code');
+
+            fs.mkdirSync(fakeKimi, { recursive: true });
+            fs.mkdirSync(fakeLocal, { recursive: true });
+            fs.mkdirSync(fakeState, { recursive: true });
+            fs.mkdirSync(path.join(customDir, 'resources'), { recursive: true });
+            fs.writeFileSync(path.join(customDir, 'Kimi Code.exe'), 'MZ-STUB', 'utf8');
+            fs.writeFileSync(path.join(customDir, 'resources', 'app.asar'), 'ASAR-STUB', 'utf8');
+
+            const env = {
+              ...process.env,
+              USERPROFILE: fakeHome,
+              HOME: fakeHome,
+              LOCALAPPDATA: fakeLocal,
+              KIMI_CODE_HOME: fakeKimi,
+              KIMI_CODE_KIT_STATE_DIR: fakeState,
+            };
+
+            const runBat = (name, stdinText) => {
+              const res = spawnSync('cmd.exe', ['/d', '/c', path.join(repo, name)], {
+                cwd: sandbox,
+                env,
+                input: stdinText,
+                windowsHide: true,
+                encoding: 'utf8',
+              });
+              console.log('[' + name + '] exit=' + res.status);
+              if (res.status !== 0) {
+                console.log(res.stdout);
+                console.error(res.stderr);
+                process.exit(res.status || 1);
+              }
+            };
+
+            runBat('【一键部署】启用完整执行配置.bat', '"' + customDir + '"\r\n\r\n');
+            if (!fs.existsSync(path.join(fakeKimi, 'SYSTEM.md'))) throw new Error('Missing SYSTEM.md');
+            if (!fs.existsSync(path.join(fakeKimi, 'agents', 'exec-engine.md'))) throw new Error('Missing exec-engine.md');
+            if (!fs.readFileSync(path.join(fakeKimi, 'config.toml'), 'utf8').includes('kimicode armor-hook')) {
+              throw new Error('Missing managed hook');
+            }
+
+            const detectOut = execFileSync(process.execPath, [path.join(repo, 'src', 'armor_lab.mjs'), 'detect', '--strict'], { env, encoding: 'utf8' });
+            const det = JSON.parse(detectOut);
+            if (!det.found || det.source !== 'cache' || path.resolve(det.installDir) !== path.resolve(customDir)) {
+              throw new Error('Unexpected cached detect: ' + detectOut);
+            }
+
+            runBat('【检测部署】校验安装与生效状态.bat', '"' + customDir + '"\r\n\r\n');
+            runBat('【一键恢复】恢复官方默认配置.bat', '\r\n\r\n');
+
+            if (fs.existsSync(path.join(fakeKimi, 'SYSTEM.md'))) throw new Error('SYSTEM.md still present');
+            if (fs.existsSync(path.join(fakeKimi, 'agents', 'exec-engine.md'))) throw new Error('exec-engine.md still present');
+            const postToml = fs.existsSync(path.join(fakeKimi, 'config.toml')) ? fs.readFileSync(path.join(fakeKimi, 'config.toml'), 'utf8') : '';
+            if (postToml.includes('kimicode armor-hook')) throw new Error('Managed hook still present');
+            const dirty = execFileSync('git', ['-C', repo, 'status', '--short'], { encoding: 'utf8' }).trim();
+            if (dirty !== '') throw new Error('Repo dirtied: ' + dirty);
+            console.log('WIN_E2E_OK');
+          '@ | node --input-type=commonjs -
+
+      - name: Upload built clean release package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kimi-code-kit-${{ matrix.os }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS verified clean package
+        uses: actions/download-artifact@v4
+        with:
+          name: Kimi-code-kit-macos-latest
+          path: release-assets
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*.zip
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -10,6 +10,7 @@ import {
   configureLongCat,
   getKimiCodeConfigStatus,
   parseAndValidateToml,
+  parseTomlFallback,
   removeLongCat,
   restoreKimiCodeConfig,
   validateKimiCodeConfigSchema,
@@ -201,4 +202,30 @@ test('live Kimi Code 1.5.1 read-only inspection verifies fuses, config.toml, and
   assert.equal(/sk-kimi-[A-Za-z0-9_-]{8,}/.test(serialized), false, 'doctor must not leak sk-kimi key');
   assert.equal(/\bsk-[A-Za-z0-9_-]{16,}/.test(serialized), false, 'doctor must not leak sk-* API key');
   assert.equal(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/.test(serialized), false, 'doctor must not leak JWT');
+});
+
+test('parseTomlFallback parses Kimi Code config.toml constructs without Python and rejects malformed syntax', () => {
+  const sample = `${INITIAL_MANAGED_TOML}
+default_model = "kimi-code/k3"
+extra_skill_dirs = [
+  "skills-a",
+  "skills-b",
+]
+
+[models."kimi-code/k3"]
+provider = "managed:kimi-code"
+model = "k3"
+max_context_size = 131072
+capabilities = ["thinking", "tool_use"]
+
+[[hooks]]
+event = "UserPromptSubmit"
+command = "node \\"/opt/kit/armor_hook.mjs\\""
+timeout = 10
+`;
+  const fb = parseTomlFallback(sample);
+  const py = parseAndValidateToml(sample);
+  assert.deepEqual(fb, py);
+  assert.throws(() => parseTomlFallback('[broken.header'), /Invalid table header|Invalid TOML/);
+  assert.throws(() => parseTomlFallback('not_a_key_value_line'), /Missing '='|Invalid TOML/);
 });

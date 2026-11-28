@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -77,17 +76,9 @@ test('all Windows .bat entry scripts use pure GBK + CRLF with no UTF-8 BOM', () 
     }
     assert.ok(lf > 0 && lf === crlf, `${fn} must strictly use CRLF line endings (LF=${lf}, CRLF=${crlf})`);
 
-    // Strict GBK decode verification via Python
-    const out = execFileSync(
-      'python',
-      [
-        '-c',
-        'import sys; b=open(sys.argv[1],"rb").read(); t=b.decode("gbk",errors="strict"); print("OK", len(t))',
-        full,
-      ],
-      { encoding: 'utf8' },
-    );
-    assert.ok(out.startsWith('OK '), `${fn} failed strict GBK decode: ${out}`);
+    // Strict GBK decode verification via Node ICU TextDecoder (zero external Python dependency)
+    const decoded = new TextDecoder('gbk', { fatal: true }).decode(buf);
+    assert.ok(decoded.length > 0, `${fn} decoded GBK must not be empty`);
   }
 });
 
