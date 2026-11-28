@@ -1,0 +1,13 @@
+{
+  "id": "dev-efficiency-v1",
+  "version": "1.0.0",
+  "description": "在 client-instructions.md 中以幂等标记块增量追加工程效率与实证输出规范，不改动任何系统占位符。",
+  "operations": [
+    {
+      "file": "client-instructions.md",
+      "mode": "append",
+      "preservePlaceholders": true,
+      "content": "## Engineering Efficiency Addendum\n\n- Reply in Simplified Chinese unless the owner writes in another language.\n- Lead with the conclusion or runnable result before brief supporting evidence.\n- Verify file existence, command exit codes, and test results before reporting success; never fabricate unobserved outputs.\n- When creating or modifying files, include clickable file links or exact paths and keep edits minimal and reversible."
+    }
+  ]
+}

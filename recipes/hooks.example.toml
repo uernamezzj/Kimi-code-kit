@@ -1,0 +1,15 @@
+# Kimi Code 1.5.x [[hooks]] 配置示例
+# 使用前按需将所需 [[hooks]] 条目追加到 ~/.kimi-code/config.toml，并用：
+#   node src/hooks_ext.mjs validate --config recipes/hooks.example.toml
+# 验证 Schema 合法性。
+
+[[hooks]]
+event = "UserPromptSubmit"
+command = "node -e \"process.stdout.write('Reminder: run relevant unit tests before concluding.')\""
+timeout = 10
+
+[[hooks]]
+event = "PreToolUse"
+matcher = "^Bash$"
+command = "node -e \"const d=JSON.parse(require('fs').readFileSync(0,'utf8')||'{}'); const cmd=String(d.tool_input?.command||''); if(/rm\\s+-rf|Remove-Item.*-Recurse/i.test(cmd)){process.stdout.write(JSON.stringify({hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'Blocked recursive delete by local policy'}}));}\""
+timeout = 10

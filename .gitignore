@@ -1,0 +1,24 @@
+# Dependencies & distribution artifacts
+node_modules/
+dist/
+*.zip
+
+# Local machine state, logs, backups, and probe outputs
+backups/
+logs/
+*.bak*
+.env
+.armorlab-ws-*/
+
+# Keep clean neutral-ws placeholder, ignore probe outputs and test workspaces
+reports/*.json
+reports/*.md
+reports/*.log
+reports/*.mjs
+reports/l2ws/
+reports/l3ws/
+!reports/neutral-ws/
+
+# OS metadata
+.DS_Store
+Thumbs.db

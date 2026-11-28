@@ -1,0 +1,16 @@
+{
+  "_comment": "默认 enabled=false 仅旁路脱敏落盘；设 enabled=true 后按 replaceFile -> prepend -> append -> replace 顺序作用于系统提示词（同时兼容 OpenAI 与 Anthropic 协议）。",
+  "enabled": false,
+  "prepend": "",
+  "append": "",
+  "replace": [
+    {
+      "_example_comment": "示例：把自定义约束接在 Constraints 末尾；加 literal: true 可按纯字面量替换",
+      "find": "",
+      "with": "",
+      "flags": "g",
+      "literal": false
+    }
+  ],
+  "replaceFile": ""
+}
