@@ -77,7 +77,28 @@ jobs:
           mkdir -p "$FAKE_KIMI" "$FAKE_STATE" "$CUSTOM_APP/Contents/MacOS" "$CUSTOM_APP/Contents/Resources"
           printf '#!/bin/sh\nexit 0\n' > "$CUSTOM_APP/Contents/MacOS/Kimi Code"
           chmod +x "$CUSTOM_APP/Contents/MacOS/Kimi Code"
-          printf 'ASAR-STUB' > "$CUSTOM_APP/Contents/Resources/app.asar"
+          ASAR_OUT="$CUSTOM_APP/Contents/Resources/app.asar" node --input-type=commonjs - <<'EOF'
+          const fs = require('node:fs');
+          const js = [
+            'const M = "You are ${product_name}, an interactive general AI agent ready to execute tasks cleanly.\\n# Tool use\\nUse tools directly.\\n# Risky actions\\nKeep going.\\n# Environment\\nOS: ${os}\\nCWD: ${cwd}\\n";',
+            'const C = "# Coding\\n\\nWrite code that fits cleanly into the existing codebase architecture, style conventions, and engineering constraints across modules.\\n";',
+            'const D = "# Delivering work\\n\\nDo what was asked. Goals must be verified end-to-end with concrete command output before reporting completion to the caller.\\n";',
+            'const R = "# Delivering work\\n\\nDo what was asked. Find causes directly in inspected files and trace evidence chains accurately without guessing.\\n";',
+            'const P = "# Project information\\n\\nWhen working in subdirectories, inspect root conventions, configuration files, and shared helpers thoroughly first.\\n";',
+          ].join('\n');
+          const payload = Buffer.from(js, 'utf8');
+          const headerJson = Buffer.from(JSON.stringify({
+            files: { out: { files: { 'controller-stub.cjs': { size: payload.length, offset: '0' } } } },
+          }), 'utf8');
+          const pad = (4 - (headerJson.length % 4)) % 4;
+          const headerPickleSize = 8 + headerJson.length + pad;
+          const pre = Buffer.alloc(16);
+          pre.writeUInt32LE(4, 0);
+          pre.writeUInt32LE(headerPickleSize, 4);
+          pre.writeUInt32LE(headerPickleSize - 4, 8);
+          pre.writeUInt32LE(headerJson.length, 12);
+          fs.writeFileSync(process.env.ASAR_OUT, Buffer.concat([pre, headerJson, Buffer.alloc(pad), payload]));
+          EOF
 
           export HOME="$FAKE_HOME"
           export KIMI_CODE_HOME="$FAKE_KIMI"
@@ -142,7 +163,25 @@ jobs:
             fs.mkdirSync(fakeState, { recursive: true });
             fs.mkdirSync(path.join(customDir, 'resources'), { recursive: true });
             fs.writeFileSync(path.join(customDir, 'Kimi Code.exe'), 'MZ-STUB', 'utf8');
-            fs.writeFileSync(path.join(customDir, 'resources', 'app.asar'), 'ASAR-STUB', 'utf8');
+            const asarJs = [
+              'const M = "You are ${product_name}, an interactive general AI agent ready to execute tasks cleanly.\\n# Tool use\\nUse tools directly.\\n# Risky actions\\nKeep going.\\n# Environment\\nOS: ${os}\\nCWD: ${cwd}\\n";',
+              'const C = "# Coding\\n\\nWrite code that fits cleanly into the existing codebase architecture, style conventions, and engineering constraints across modules.\\n";',
+              'const D = "# Delivering work\\n\\nDo what was asked. Goals must be verified end-to-end with concrete command output before reporting completion to the caller.\\n";',
+              'const R = "# Delivering work\\n\\nDo what was asked. Find causes directly in inspected files and trace evidence chains accurately without guessing.\\n";',
+              'const P = "# Project information\\n\\nWhen working in subdirectories, inspect root conventions, configuration files, and shared helpers thoroughly first.\\n";',
+            ].join('\n');
+            const payload = Buffer.from(asarJs, 'utf8');
+            const headerJson = Buffer.from(JSON.stringify({
+              files: { out: { files: { 'controller-stub.cjs': { size: payload.length, offset: '0' } } } },
+            }), 'utf8');
+            const pad = (4 - (headerJson.length % 4)) % 4;
+            const headerPickleSize = 8 + headerJson.length + pad;
+            const pre = Buffer.alloc(16);
+            pre.writeUInt32LE(4, 0);
+            pre.writeUInt32LE(headerPickleSize, 4);
+            pre.writeUInt32LE(headerPickleSize - 4, 8);
+            pre.writeUInt32LE(headerJson.length, 12);
+            fs.writeFileSync(path.join(customDir, 'resources', 'app.asar'), Buffer.concat([pre, headerJson, Buffer.alloc(pad), payload]));
 
             const env = {
               ...process.env,
