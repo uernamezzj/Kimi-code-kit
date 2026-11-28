@@ -19,6 +19,9 @@ if not defined NODE_CMD (
     exit /b 1
 )
 
+set "KIMI_HOME_DIR=%USERPROFILE%\.kimi-code"
+if defined KIMI_CODE_HOME set "KIMI_HOME_DIR=%KIMI_CODE_HOME%"
+
 echo ================================================================
 echo   Kimi Code 1.5.x 一键恢复官方默认配置 (相对路径 + 逐层无损回退)
 echo ================================================================
@@ -31,16 +34,12 @@ echo [2/5] 移除 L4 UserPromptSubmit Hook (config.toml)...
 "%NODE_CMD%" "src\armor_lab.mjs" hook-remove --apply
 
 echo.
-echo [3/5] 移除 L2 自定义 Profile (exec-engine.md) 与 L3 标记块...
-if exist "%USERPROFILE%\.kimi-code\agents\exec-engine.md" (
-    del /f /q "%USERPROFILE%\.kimi-code\agents\exec-engine.md"
-    echo   已删除: %USERPROFILE%\.kimi-code\agents\exec-engine.md
+echo [3/5] 移除用户级 L2 自定义 Profile (exec-engine.md) 与 L3 标记块...
+if exist "%KIMI_HOME_DIR%\agents\exec-engine.md" (
+    del /f /q "%KIMI_HOME_DIR%\agents\exec-engine.md"
+    echo   已删除: %KIMI_HOME_DIR%\agents\exec-engine.md
 )
-if exist ".kimi-code\agents\exec-engine.md" (
-    del /f /q ".kimi-code\agents\exec-engine.md"
-    echo   已删除: .kimi-code\agents\exec-engine.md
-)
-"%NODE_CMD%" "src\armor_lab.mjs" agents-remove --target .
+"%NODE_CMD%" "src\armor_lab.mjs" agents-remove --target "%KIMI_HOME_DIR%"
 
 echo.
 echo [4/5] 还原 L1 SYSTEM.md (优先 .bak-original，否则备份并移回官方内置模板)...

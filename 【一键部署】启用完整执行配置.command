@@ -25,6 +25,16 @@ find_node() {
   return 1
 }
 
+clean_drag_path() {
+  local p="$1"
+  p="$(printf '%s' "$p" | sed -e 's/\\ / /g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  case "$p" in
+    \"*\") p="${p#\"}"; p="${p%\"}" ;;
+    \'*\') p="${p#\'}"; p="${p%\'}" ;;
+  esac
+  printf '%s' "$p"
+}
+
 NODE_CMD="$(find_node || true)"
 if [ -z "$NODE_CMD" ] || [ ! -x "$NODE_CMD" ]; then
   echo "[!] 未检测到可用的 Node.js 运行时，请先安装 Node.js 22+ (如 brew install node)。"
@@ -41,7 +51,7 @@ if ! "$NODE_CMD" "src/armor_lab.mjs" detect --strict; then
   echo ""
   echo "[!] 未自动检测到 Kimi Code.app（可能放在自定义目录或外接卷）。"
   read -r -p "请拖入 Kimi Code.app 路径（直接回车跳过客户端扫描）: " MANUAL_DIR
-  MANUAL_DIR="$(printf '%s' "$MANUAL_DIR" | sed "s/\\ / /g; s/^ *//; s/ *$//; s/^["']//; s/["']$//")"
+  MANUAL_DIR="$(clean_drag_path "$MANUAL_DIR")"
   if [ -n "$MANUAL_DIR" ]; then
     "$NODE_CMD" "src/armor_lab.mjs" detect --install-dir "$MANUAL_DIR" --strict || true
   fi

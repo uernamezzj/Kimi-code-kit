@@ -25,12 +25,24 @@ find_node() {
   return 1
 }
 
+clean_drag_path() {
+  local p="$1"
+  p="$(printf '%s' "$p" | sed -e 's/\\ / /g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  case "$p" in
+    \"*\") p="${p#\"}"; p="${p%\"}" ;;
+    \'*\') p="${p#\'}"; p="${p%\'}" ;;
+  esac
+  printf '%s' "$p"
+}
+
 NODE_CMD="$(find_node || true)"
 if [ -z "$NODE_CMD" ] || [ ! -x "$NODE_CMD" ]; then
   echo "[!] 未检测到可用的 Node.js 运行时，请先安装 Node.js 22+ (如 brew install node)。"
   read -r -p "按回车键退出..." _
   exit 1
 fi
+
+KIMI_HOME_DIR="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
 
 echo "================================================================"
 echo "  Kimi Code 1.5.x 一键恢复官方默认配置 (macOS / 相对路径)"
@@ -44,16 +56,12 @@ echo "[2/5] 移除 L4 UserPromptSubmit Hook (config.toml)..."
 "$NODE_CMD" "src/armor_lab.mjs" hook-remove --apply
 
 echo ""
-echo "[3/5] 移除 L2 自定义 Profile (exec-engine.md) 与 L3 标记块..."
-if [ -f "$HOME/.kimi-code/agents/exec-engine.md" ]; then
-  rm -f "$HOME/.kimi-code/agents/exec-engine.md"
-  echo "  已删除: $HOME/.kimi-code/agents/exec-engine.md"
+echo "[3/5] 移除用户级 L2 自定义 Profile (exec-engine.md) 与 L3 标记块..."
+if [ -f "$KIMI_HOME_DIR/agents/exec-engine.md" ]; then
+  rm -f "$KIMI_HOME_DIR/agents/exec-engine.md"
+  echo "  已删除: $KIMI_HOME_DIR/agents/exec-engine.md"
 fi
-if [ -f ".kimi-code/agents/exec-engine.md" ]; then
-  rm -f ".kimi-code/agents/exec-engine.md"
-  echo "  已删除: .kimi-code/agents/exec-engine.md"
-fi
-"$NODE_CMD" "src/armor_lab.mjs" agents-remove --target .
+"$NODE_CMD" "src/armor_lab.mjs" agents-remove --target "$KIMI_HOME_DIR"
 
 echo ""
 echo "[4/5] 还原 L1 SYSTEM.md (优先 .bak-original，否则备份并移回官方内置模板)..."
